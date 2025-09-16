@@ -1,24 +1,26 @@
 library(tidyverse)
-library(copula)
 
 # statcast data from 2024 
 data = arrow::read_parquet("/Users/justinchoi/BaseballData/statcast_24.parquet") 
 
-# changeups only (for demonstration)
-data = data %>% 
-  filter(pitch_type == 'CH') %>% 
-  drop_na(p_throws, release_speed, release_pos_x, release_pos_z, pfx_x, pfx_z) %>% 
-  select(p_throws, release_speed, release_pos_x, release_pos_z, pfx_x, pfx_z) 
-
-# normalize x-vars by handedness 
-data = data %>% 
+# data cleanup, normalizing horizontal movement 
+copula_df = data %>% 
+  dplyr::select(
+    player_name, pitcher, p_throws, pitch_type, release_speed, arm_angle, 
+    release_extension, pfx_x, pfx_z
+  ) %>% 
+  drop_na() %>% 
   mutate(
-    release_pos_x = if_else(p_throws == 'L', -release_pos_x, release_pos_x), 
-    pfx_x = if_else(p_throws == 'L', -pfx_x, pfx_x)
-  )
+    pfx_x = if_else(p_throws == 'R', -pfx_x, pfx_x), 
+    pfx_x = 12 * pfx_x, 
+    pfx_z = 12 * pfx_z 
+  ) 
 
-# compute pseudo-observations of the marginals 
-ch_pobs = pobs(data %>% select(-p_throws)) 
+arrow::write_parquet(copula_df, "copula_df.parquet") 
 
-# compute empirical copula 
-ch_cop = empCopula(ch_pobs) 
+# four-seam fastballs vs. changeups 
+ff = copula_df %>% filter(pitch_type == 'FF') 
+ch = copula_df %>% filter(pitch_type == 'CH') 
+
+hist(ff$pfx_x) # symmetric - gaussian ok 
+hist(ch$pfx_x) # right-skewed - gaussian brings potential issues
